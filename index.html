@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리반 화면 모아보기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{
+  --bg:#f4f6fa; --panel:#ffffff; --ink:#1b2333; --muted:#6b7487; --line:#e2e6ee;
+  --accent:#3b6cf6; --accent-ink:#fff; --accent-soft:#e8eefe;
+  --ok:#16a36a; --warn:#e0900b; --bad:#e04848; --tile:#0f1420;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10141c; --panel:#181e29; --ink:#e8ecf4; --muted:#98a1b3; --line:#2a3242;
+    --accent:#6d93ff; --accent-ink:#0b1020; --accent-soft:#1e2a47; --tile:#07090e;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,"Malgun Gothic",sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:var(--accent-soft);color:var(--ink);font-weight:600;transition:transform .1s, background .15s}
+button:active{transform:scale(.97)}
+button.primary{background:var(--accent);color:var(--accent-ink)}
+button.danger{background:var(--bad);color:#fff}
+button.on{background:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.45;cursor:default}
+input,select{font:inherit;color:var(--ink);background:var(--panel);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;width:100%}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+.hidden{display:none!important}
+.screen{min-height:100%}
+
+/* 시작 화면 */
+#home{display:flex;align-items:center;justify-content:center;padding:24px 16px}
+.home-box{max-width:560px;width:100%;text-align:center}
+.home-box h1{font-size:32px;margin:0 0 8px;letter-spacing:-.02em}
+.home-box p.sub{color:var(--muted);margin:0 0 32px;line-height:1.6}
+.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.role{background:var(--panel);border:1.5px solid var(--line);border-radius:18px;padding:28px 16px;text-align:center}
+.role:hover{border-color:var(--accent)}
+.role .ico{font-size:44px;display:block;margin-bottom:10px}
+.role b{display:block;font-size:20px;margin-bottom:6px}
+.role span{color:var(--muted);font-size:14px;font-weight:500}
+@media (max-width:480px){.role-grid{grid-template-columns:1fr}}
+
+/* 학생 화면 */
+#student{display:flex;align-items:center;justify-content:center;padding:24px 16px}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:20px;padding:28px 22px;max-width:440px;width:100%}
+.card h2{margin:0 0 18px;font-size:24px}
+.field{margin-bottom:14px;text-align:left}
+.field label{display:block;font-size:14px;color:var(--muted);margin-bottom:6px;font-weight:600}
+#codeInput{text-transform:uppercase;letter-spacing:.2em;font-size:22px;font-weight:700;text-align:center}
+.card button.big{width:100%;padding:16px;font-size:18px;margin-top:6px}
+.status{display:flex;align-items:center;gap:10px;padding:14px;border-radius:12px;background:var(--bg);margin:14px 0;font-weight:600;text-align:left}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 25%,transparent)}
+.dot.warn{background:var(--warn)}
+.dot.bad{background:var(--bad)}
+.hint{color:var(--muted);font-size:14px;line-height:1.6;margin:8px 0 0}
+.back{background:none;color:var(--muted);padding:8px;font-weight:500;margin-top:10px}
+#myPreview{width:100%;border-radius:12px;background:var(--tile);margin-top:6px;aspect-ratio:16/9}
+
+/* 선생님 송출 화면 (학생 쪽) */
+#teacherOverlay{position:fixed;inset:0;background:#000;z-index:50;display:flex;flex-direction:column}
+#teacherOverlay video{flex:1;width:100%;min-height:0;object-fit:contain;background:#000}
+#teacherOverlay .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;background:#111;color:#fff;font-weight:600}
+#teacherOverlay.small{inset:auto 16px 16px auto;width:min(360px,calc(100vw - 32px));height:auto;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#teacherOverlay.small video{aspect-ratio:16/9;flex:none}
+
+/* 선생님 화면 */
+#teacher{display:flex;flex-direction:column;height:100vh}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1.5px solid var(--line)}
+.codebox{display:flex;align-items:center;gap:10px;margin-right:auto}
+.codebox .lbl{font-size:13px;color:var(--muted);font-weight:600}
+.codebox .code{font-size:26px;font-weight:800;letter-spacing:.15em;color:var(--accent)}
+.count{font-weight:700;padding:8px 12px;border-radius:10px;background:var(--bg)}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg button{background:transparent;padding:8px 12px}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.topbar select{width:auto;padding:8px 10px}
+.gridwrap{flex:1;min-height:0;padding:10px;position:relative}
+#grid{display:grid;gap:8px;height:100%}
+.tile{position:relative;background:var(--tile);border-radius:10px;overflow:hidden;cursor:pointer;min-height:0;min-width:0;outline:2px solid transparent;transition:outline-color .15s}
+.tile:hover{outline-color:var(--accent)}
+.tile video{width:100%;height:100%;object-fit:contain;display:block}
+.tile .name{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.65);color:#fff;font-weight:700;font-size:14px;padding:3px 9px;border-radius:7px;max-width:calc(100% - 12px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .wait{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#9aa3b5;font-weight:600;font-size:14px;gap:6px;text-align:center;padding:8px}
+.tile .wait .e{font-size:28px}
+.tile.has-video .wait{display:none}
+.pager{position:absolute;right:20px;bottom:20px;display:flex;gap:6px;align-items:center;background:var(--panel);border:1.5px solid var(--line);padding:5px;border-radius:12px;font-weight:700}
+.pager button{padding:6px 12px}
+.empty{position:absolute;inset:10px;display:flex;align-items:center;justify-content:center;text-align:center;flex-direction:column;gap:14px;color:var(--muted)}
+.empty .big{font-size:72px;font-weight:800;letter-spacing:.2em;color:var(--accent)}
+.empty p{margin:0;line-height:1.7;font-size:18px}
+.empty .url{font-weight:700;color:var(--ink);word-break:break-all}
+#qrEmpty{background:#fff;padding:10px;border-radius:12px}
+.backbtn{position:absolute;left:20px;top:20px;z-index:2}
+
+/* 모달 */
+.modal{position:fixed;inset:0;background:rgba(10,14,24,.55);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+.modal .card{max-width:480px}
+.modal .row{display:flex;gap:10px;margin-top:16px;justify-content:flex-end}
+.linkbig{display:block;padding:16px;border-radius:12px;background:var(--accent-soft);color:var(--accent);font-weight:700;word-break:break-all;text-decoration:none;margin:12px 0}
+#qrModal{display:flex;justify-content:center;background:#fff;padding:14px;border-radius:12px;margin:10px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-weight:600;z-index:200;max-width:calc(100vw - 32px)}
+</style>
+</head>
+<body>
+
+<!-- 시작 -->
+<section id="home" class="screen">
+  <div class="home-box">
+    <h1>우리반 화면 모아보기</h1>
+    <p class="sub">설치·회원가입 없이 교실 코드 하나로<br>선생님 자리에서 반 전체 화면을 한눈에 봐요.</p>
+    <div class="role-grid">
+      <button class="role" id="goTeacher"><span class="ico">🧑‍🏫</span><b>선생님</b><span>교실 열고 화면 모아보기</span></button>
+      <button class="role" id="goStudent"><span class="ico">🧒</span><b>학생</b><span>교실 코드 넣고 화면 보내기</span></button>
+    </div>
+  </div>
+</section>
+
+<!-- 학생 -->
+<section id="student" class="screen hidden">
+  <div class="card" id="joinCard">
+    <h2>교실 들어가기</h2>
+    <div class="field"><label for="nameInput">내 이름</label><input id="nameInput" maxlength="12" placeholder="예: 3번 김하늘" autocomplete="off"></div>
+    <div class="field"><label for="codeInput">교실 코드</label><input id="codeInput" maxlength="6" placeholder="ABC123" autocomplete="off"></div>
+    <button class="primary big" id="joinBtn">들어가기</button>
+    <button class="back" data-home>← 처음으로</button>
+  </div>
+  <div class="card hidden" id="roomCard">
+    <h2 id="roomTitle">교실</h2>
+    <div class="status"><span class="dot" id="stDot"></span><span id="stText">연결 중…</span></div>
+    <button class="primary big" id="shareBtn" disabled>내 화면 보내기</button>
+    <button class="danger big hidden" id="stopShareBtn">화면 보내기 멈추기</button>
+    <video id="myPreview" class="hidden" muted autoplay playsinline></video>
+    <p class="hint" id="shareHint">버튼을 누르고 <b>‘전체 화면’</b>을 골라 공유하면 선생님이 볼 수 있어요.</p>
+    <button class="back" id="leaveBtn">← 나가기</button>
+  </div>
+</section>
+
+<div id="teacherOverlay" class="hidden">
+  <div class="bar"><span>📺 선생님 화면</span><button id="ovSize">작게 보기</button></div>
+  <video id="teacherVideo" autoplay playsinline muted></video>
+</div>
+
+<!-- 선생님 -->
+<section id="teacher" class="hidden">
+  <div class="topbar">
+    <div class="codebox"><span class="lbl">교실 코드</span><span class="code" id="tCode">------</span><button id="qrBtn" title="학생 접속 주소">📱 접속 주소</button></div>
+    <span class="count" id="tCount">0명</span>
+    <div class="seg" id="layoutSeg">
+      <button data-n="25" class="on">25분할</button>
+      <button data-n="4">4분할</button>
+      <button data-n="1">1명 크게</button>
+    </div>
+    <button id="autoBtn">▶ 자동 넘김</button>
+    <select id="autoSec" title="넘김 간격">
+      <option value="5">5초</option><option value="10" selected>10초</option><option value="20">20초</option><option value="30">30초</option>
+    </select>
+    <button id="linkBtn">🔗 링크 보내기</button>
+    <button id="castBtn">📺 내 화면 송출</button>
+    <button id="newCodeBtn" title="새 교실 코드 만들기">🔄</button>
+  </div>
+  <div class="gridwrap">
+    <button class="backbtn hidden" id="backToAll">← 전체 보기</button>
+    <div id="grid"></div>
+    <div class="empty" id="tEmpty">
+      <div class="big" id="emptyCode">------</div>
+      <div id="qrEmpty"></div>
+      <p>학생들은 아래 주소에 들어가서 교실 코드를 넣으면 돼요.<br><span class="url" id="emptyUrl"></span></p>
+      <p class="hint" id="tStatus">교실을 여는 중…</p>
+    </div>
+    <div class="pager hidden" id="pager"><button id="prevPage">◀</button><span id="pageInfo">1 / 1</span><button id="nextPage">▶</button></div>
+  </div>
+  <div id="stash" class="hidden"></div>
+</section>
+
+<!-- 모달 -->
+<div class="modal hidden" id="linkModal"><div class="card">
+  <h2>학생들에게 링크 보내기</h2>
+  <div class="field"><label for="linkInput">보낼 주소</label><input id="linkInput" placeholder="https://" autocomplete="off"></div>
+  <p class="hint">접속한 모든 학생 화면에 바로 열 수 있는 링크가 떠요.</p>
+  <div class="row"><button data-close>취소</button><button class="primary" id="linkSend">보내기</button></div>
+</div></div>
+
+<div class="modal hidden" id="qrModalWrap"><div class="card" style="text-align:center">
+  <h2>학생 접속 주소</h2>
+  <div id="qrModal"></div>
+  <a class="linkbig" id="joinUrl" target="_blank" rel="noopener"></a>
+  <div class="row"><button id="copyJoin">주소 복사</button><button class="primary" data-close>닫기</button></div>
+</div></div>
+
+<div class="modal hidden" id="gotLinkModal"><div class="card" style="text-align:center">
+  <h2>📩 선생님이 링크를 보냈어요</h2>
+  <a class="linkbig" id="gotLink" target="_blank" rel="noopener"></a>
+  <div class="row" style="justify-content:center"><button data-close>닫기</button></div>
+</div></div>
+
+<script>
+(() => {
+const PREFIX = 'woori-ban-screen-v1-';
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const $ = id => document.getElementById(id);
+
+function store(k, v){ try{ if(v===undefined) return localStorage.getItem(k); localStorage.setItem(k, v); }catch(e){ return null; } }
+function toast(msg){
+  const t = document.createElement('div'); t.className='toast'; t.textContent=msg;
+  document.body.appendChild(t); setTimeout(()=>t.remove(), 2600);
+}
+function show(id){ ['home','student','teacher'].forEach(s => $(s).classList.toggle('hidden', s!==id)); }
+function newCode(){ let c=''; for(let i=0;i<6;i++) c+=CODE_CHARS[Math.floor(Math.random()*CODE_CHARS.length)]; return c; }
+function baseUrl(){ return location.href.split('?')[0].split('#')[0]; }
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const SHARE_OPTS = { video:{ frameRate:{ ideal:8, max:12 }, width:{ max:1600 }, height:{ max:1000 } }, audio:false };
+
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => { if(e.target===m || e.target.hasAttribute('data-close')) m.classList.add('hidden'); });
+});
+document.querySelectorAll('[data-home]').forEach(b => b.onclick = () => { history.replaceState(null,'',baseUrl()); show('home'); });
+
+/* ========================= 학생 ========================= */
+let sPeer=null, sConn=null, sCall=null, sStream=null, sTeacherCall=null, sCode='', sName='', sRetry=null, sLeaving=false;
+
+function setStatus(kind, text){ $('stDot').className='dot '+(kind||''); $('stText').textContent=text; }
+
+$('goStudent').onclick = () => { show('student'); $('nameInput').value = store('ss-name')||''; ($('nameInput').value ? $('codeInput') : $('nameInput')).focus(); };
+$('codeInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,''); });
+$('codeInput').addEventListener('keydown', e => { if(e.key==='Enter') $('joinBtn').click(); });
+$('nameInput').addEventListener('keydown', e => { if(e.key==='Enter') $('codeInput').focus(); });
+
+$('joinBtn').onclick = () => {
+  const name = $('nameInput').value.trim(), code = $('codeInput').value.trim();
+  if(!name){ toast('이름을 써 주세요'); $('nameInput').focus(); return; }
+  if(code.length!==6){ toast('교실 코드 6글자를 넣어 주세요'); $('codeInput').focus(); return; }
+  store('ss-name', name);
+  sName=name; sCode=code; sLeaving=false;
+  $('joinCard').classList.add('hidden'); $('roomCard').classList.remove('hidden');
+  $('roomTitle').textContent = `${code} 교실 · ${name}`;
+  if(!canShare){
+    $('shareBtn').classList.add('hidden');
+    $('shareHint').innerHTML = '이 기기에서는 화면 보내기가 안 돼요. (컴퓨터·크롬북에서 할 수 있어요)<br>선생님 화면 보기와 링크 받기는 돼요.';
+  }
+  startStudentPeer();
+};
+
+function startStudentPeer(){
+  setStatus('warn','연결 중…');
+  sPeer = new Peer();
+  sPeer.on('open', connectToTeacher);
+  sPeer.on('call', call => {          // 선생님 화면 송출
+    sTeacherCall = call;
+    call.answer();
+    call.on('stream', st => { $('teacherVideo').srcObject = st; $('teacherOverlay').classList.remove('hidden','small'); $('ovSize').textContent='작게 보기'; $('teacherVideo').play().catch(()=>{}); });
+    call.on('close', hideTeacher);
+  });
+  sPeer.on('disconnected', () => { if(!sLeaving) setTimeout(()=>{ try{ sPeer.reconnect(); }catch(e){} }, 1500); });
+  sPeer.on('error', err => {
+    if(err.type==='peer-unavailable'){
+      setStatus('bad','교실을 찾고 있어요… 코드가 맞는지, 선생님이 교실을 열었는지 확인해 주세요.');
+      scheduleRetry();
+    } else if(err.type==='network' || err.type==='server-error' || err.type==='socket-error' || err.type==='socket-closed'){
+      setStatus('bad','인터넷 연결을 확인하고 있어요…');
+      scheduleRetry();
+    }
+  });
+}
+function scheduleRetry(){
+  if(sLeaving) return;
+  clearTimeout(sRetry);
+  sRetry = setTimeout(() => { if(sPeer && !sPeer.destroyed && sPeer.open) connectToTeacher(); else if(sPeer && sPeer.disconnected) { try{sPeer.reconnect();}catch(e){} } }, 3000);
+}
+function connectToTeacher(){
+  if(sLeaving) return;
+  if(sConn){ try{ sConn.close(); }catch(e){} }
+  const conn = sPeer.connect(PREFIX+sCode, { metadata:{ name:sName }, reliable:true });
+  sConn = conn;
+  conn.on('open', () => {
+    setStatus('ok', sStream ? '선생님에게 화면을 보내고 있어요' : '연결됐어요! 화면을 보내 주세요.');
+    $('shareBtn').disabled = false;
+    if(sStream) callTeacher();   // 선생님이 새로고침한 뒤 다시 붙기
+  });
+  conn.on('data', onTeacherMsg);
+  conn.on('close', () => {
+    if(sConn!==conn || sLeaving) return;
+    setStatus('warn','선생님과 연결이 끊겼어요. 다시 연결 중…');
+    hideTeacher();
+    scheduleRetry();
+  });
+}
+function onTeacherMsg(msg){
+  if(!msg || typeof msg!=='object') return;
+  if(msg.type==='link' && /^https?:\/\//i.test(msg.url||'')){
+    $('gotLink').href = msg.url; $('gotLink').textContent = msg.url;
+    $('gotLinkModal').classList.remove('hidden');
+  } else if(msg.type==='cast-stop'){ hideTeacher(); }
+  else if(msg.type==='kick'){ toast('선생님이 교실을 닫았어요'); leaveRoom(); }
+}
+function hideTeacher(){ $('teacherOverlay').classList.add('hidden'); $('teacherVideo').srcObject=null; }
+$('ovSize').onclick = () => { const o=$('teacherOverlay'); o.classList.toggle('small'); $('ovSize').textContent = o.classList.contains('small') ? '크게 보기' : '작게 보기'; };
+
+function callTeacher(){
+  if(!sStream || !sPeer) return;
+  if(sCall){ try{ sCall.close(); }catch(e){} }
+  sCall = sPeer.call(PREFIX+sCode, sStream, { metadata:{ name:sName } });
+}
+$('shareBtn').onclick = async () => {
+  try{
+    sStream = await navigator.mediaDevices.getDisplayMedia(SHARE_OPTS);
+  }catch(e){ toast('화면 공유를 취소했어요'); return; }
+  const track = sStream.getVideoTracks()[0];
+  try{ track.contentHint = 'detail'; }catch(e){}
+  track.onended = stopShare;
+  $('myPreview').srcObject = sStream; $('myPreview').classList.remove('hidden');
+  $('shareBtn').classList.add('hidden'); $('stopShareBtn').classList.remove('hidden');
+  callTeacher();
+  setStatus('ok','선생님에게 화면을 보내고 있어요');
+};
+function stopShare(){
+  if(sStream){ sStream.getTracks().forEach(t=>t.stop()); sStream=null; }
+  if(sCall){ try{ sCall.close(); }catch(e){} sCall=null; }
+  if(sConn && sConn.open) sConn.send({ type:'stopped' });
+  $('myPreview').classList.add('hidden'); $('myPreview').srcObject=null;
+  $('shareBtn').classList.remove('hidden'); $('stopShareBtn').classList.add('hidden');
+  if(sConn && sConn.open) setStatus('ok','연결됐어요! 화면을 보내 주세요.');
+}
+$('stopShareBtn').onclick = stopShare;
+function leaveRoom(){
+  sLeaving = true; clearTimeout(sRetry);
+  stopShare(); hideTeacher();
+  if(sPeer){ try{ sPeer.destroy(); }catch(e){} sPeer=null; }
+  sConn=null;
+  $('roomCard').classList.add('hidden'); $('joinCard').classList.remove('hidden');
+  $('shareBtn').disabled = true;
+}
+$('leaveBtn').onclick = leaveRoom;
+
+/* ========================= 선생님 ========================= */
+let tPeer=null, tCode='', tReady=false;
+const students = new Map();   // peerId -> {name, conn, call, stream, el, video}
+let order = [];
+let perPage = 25, page = 0, focusId = null, autoTimer = null;
+let castStream = null; const castCalls = new Map();
+
+$('goTeacher').onclick = () => { show('teacher'); openRoom(store('ss-teacher-code') || newCode()); };
+
+function joinLink(){ return baseUrl() + '?code=' + tCode; }
+function drawQR(el, size){
+  el.innerHTML='';
+  if(window.QRCode){ new QRCode(el, { text: joinLink(), width:size, height:size, correctLevel: QRCode.CorrectLevel.M }); }
+  else el.classList.add('hidden');
+}
+
+function openRoom(code){
+  tCode = code; store('ss-teacher-code', code);
+  $('tCode').textContent = code; $('emptyCode').textContent = code;
+  $('emptyUrl').textContent = baseUrl();
+  drawQR($('qrEmpty'), 150);
+  $('tStatus').textContent = '교실을 여는 중…';
+  if(tPeer){ try{ tPeer.destroy(); }catch(e){} }
+  const peer = new Peer(PREFIX+code);
+  tPeer = peer;
+  peer.on('open', () => { tReady=true; $('tStatus').textContent='✅ 교실이 열렸어요. 학생을 기다리는 중…'; });
+  peer.on('error', err => {
+    if(peer!==tPeer) return;
+    if(err.type==='unavailable-id'){
+      $('tStatus').textContent='교실을 다시 여는 중… (잠시만 기다려 주세요)';
+      setTimeout(()=>{ if(peer===tPeer) openRoom(code); }, 4000);
+    } else if(err.type==='network' || err.type==='server-error' || err.type==='socket-error'){
+      $('tStatus').textContent='인터넷 연결을 확인하고 있어요…';
+    }
+  });
+  peer.on('disconnected', () => { if(peer===tPeer) setTimeout(()=>{ try{ peer.reconnect(); }catch(e){} }, 1500); });
+  peer.on('connection', conn => {
+    conn.on('open', () => {
+      const name = String((conn.metadata && conn.metadata.name) || '학생').slice(0,12);
+      const s = ensureStudent(conn.peer, name);
+      if(s.conn && s.conn!==conn){ try{ s.conn.close(); }catch(e){} }
+      s.conn = conn;
+      if(castStream) castTo(conn.peer);
+      render();
+    });
+    conn.on('data', msg => {
+      if(msg && msg.type==='stopped'){ const s=students.get(conn.peer); if(s) setStream(s,null); }
+    });
+    conn.on('close', () => { const s=students.get(conn.peer); if(s && s.conn===conn) removeStudent(conn.peer); });
+  });
+  peer.on('call', call => {
+    if(call.metadata && call.metadata.type==='teacher') return;
+    const name = String((call.metadata && call.metadata.name) || '학생').slice(0,12);
+    const s = ensureStudent(call.peer, name);
+    if(s.call && s.call!==call){ try{ s.call.close(); }catch(e){} }
+    s.call = call;
+    call.answer();
+    call.on('stream', st => setStream(s, st));
+    call.on('close', () => { if(s.call===call){ s.call=null; setStream(s,null); } });
+    render();
+  });
+}
+
+function ensureStudent(id, name){
+  let s = students.get(id);
+  if(!s){
+    const el = document.createElement('div'); el.className='tile';
+    el.innerHTML = `<video autoplay muted playsinline></video><div class="wait"><span class="e">⏳</span><span>화면 기다리는 중</span></div><div class="name"></div>`;
+    s = { id, name, el, video: el.querySelector('video'), conn:null, call:null, stream:null };
+    el.addEventListener('click', () => focusOn(id));
+    students.set(id, s); order.push(id);
+    order.sort((a,b) => students.get(a).name.localeCompare(students.get(b).name, 'ko', {numeric:true}));
+  }
+  s.name = name; s.el.querySelector('.name').textContent = name;
+  return s;
+}
+function setStream(s, st){
+  s.stream = st; s.video.srcObject = st;
+  s.el.classList.toggle('has-video', !!st);
+  if(st) s.video.play().catch(()=>{});
+}
+function removeStudent(id){
+  const s = students.get(id); if(!s) return;
+  if(s.call){ try{ s.call.close(); }catch(e){} }
+  const cc = castCalls.get(id); if(cc){ try{ cc.close(); }catch(e){} castCalls.delete(id); }
+  s.el.remove(); students.delete(id); order = order.filter(x=>x!==id);
+  if(focusId===id) focusId=null;
+  render();
+}
+
+function pages(){ return Math.max(1, Math.ceil(order.length / perPage)); }
+function render(){
+  const n = order.length;
+  $('tCount').textContent = n + '명';
+  $('tEmpty').classList.toggle('hidden', n>0);
+  const grid = $('grid'), stash = $('stash');
+  // 1명 크게 + 특정 학생 선택
+  let ids;
+  if(perPage===1 && focusId && students.has(focusId)){
+    page = order.indexOf(focusId);
+  }
+  if(page >= pages()) page = 0;
+  ids = order.slice(page*perPage, page*perPage+perPage);
+  // 학생 수가 적으면 칸을 크게: 한 페이지에 보일 수만큼만 칸을 나눠요
+  const maxCols = perPage===25 ? 5 : perPage===4 ? 2 : 1;
+  const shown = Math.max(1, pages()>1 ? perPage : ids.length);
+  const cols = Math.min(maxCols, Math.ceil(Math.sqrt(shown)));
+  const rows = Math.ceil(shown / cols);
+  grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0,1fr))`;
+  grid.style.gridTemplateRows = `repeat(${rows}, minmax(0,1fr))`;
+  // 현재 화면에 없는 타일은 숨김 공간으로
+  [...grid.children].forEach(el => { if(!ids.some(id => students.get(id).el===el)) stash.appendChild(el); });
+  ids.forEach(id => { const el = students.get(id).el; if(el.parentNode!==grid || grid.children[ids.indexOf(id)]!==el) grid.appendChild(el); });
+  ids.forEach(id => { const v = students.get(id).video; if(v.srcObject && v.paused) v.play().catch(()=>{}); });
+  const P = pages();
+  $('pager').classList.toggle('hidden', P<=1);
+  $('pageInfo').textContent = perPage===1 ? `${page+1} / ${P} · ${ids[0] ? students.get(ids[0]).name : ''}` : `${page+1} / ${P}`;
+  $('backToAll').classList.toggle('hidden', !(perPage===1 && n>0));
+}
+function setLayout(n){
+  perPage = n; page = 0; if(n!==1) focusId=null;
+  document.querySelectorAll('#layoutSeg button').forEach(b => b.classList.toggle('on', +b.dataset.n===n));
+  render();
+}
+document.querySelectorAll('#layoutSeg button').forEach(b => b.onclick = () => setLayout(+b.dataset.n));
+function focusOn(id){ if(perPage===1){ return; } setLayout(1); focusId=id; render(); }
+$('backToAll').onclick = () => setLayout(order.length>4 ? 25 : 4);
+function goPage(d){ focusId=null; page = (page + d + pages()) % pages(); render(); }
+$('prevPage').onclick = () => goPage(-1);
+$('nextPage').onclick = () => goPage(1);
+
+function startAuto(){
+  stopAuto();
+  autoTimer = setInterval(() => { if(order.length) goPage(1); }, (+$('autoSec').value)*1000);
+  $('autoBtn').classList.add('on'); $('autoBtn').textContent='⏸ 자동 넘김';
+}
+function stopAuto(){ clearInterval(autoTimer); autoTimer=null; $('autoBtn').classList.remove('on'); $('autoBtn').textContent='▶ 자동 넘김'; }
+$('autoBtn').onclick = () => {
+  if(autoTimer){ stopAuto(); return; }
+  if(perPage===25 && order.length<=25){ setLayout(4); toast('4분할로 바꿔서 자동으로 넘겨요'); }
+  startAuto();
+};
+$('autoSec').onchange = () => { if(autoTimer) startAuto(); };
+
+// 링크 보내기
+$('linkBtn').onclick = () => { $('linkModal').classList.remove('hidden'); $('linkInput').focus(); };
+$('linkInput').addEventListener('keydown', e => { if(e.key==='Enter') $('linkSend').click(); });
+$('linkSend').onclick = () => {
+  let url = $('linkInput').value.trim();
+  if(!url) return;
+  if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  let sent = 0;
+  students.forEach(s => { if(s.conn && s.conn.open){ s.conn.send({ type:'link', url }); sent++; } });
+  $('linkModal').classList.add('hidden'); $('linkInput').value='';
+  toast(sent ? `${sent}명에게 링크를 보냈어요` : '접속한 학생이 없어요');
+};
+
+// 선생님 화면 송출
+function castTo(id){
+  if(!castStream || !tPeer) return;
+  const old = castCalls.get(id); if(old){ try{ old.close(); }catch(e){} }
+  castCalls.set(id, tPeer.call(id, castStream, { metadata:{ type:'teacher' } }));
+}
+function stopCast(){
+  if(castStream){ castStream.getTracks().forEach(t=>t.stop()); castStream=null; }
+  castCalls.forEach(c => { try{ c.close(); }catch(e){} }); castCalls.clear();
+  students.forEach(s => { if(s.conn && s.conn.open) s.conn.send({ type:'cast-stop' }); });
+  $('castBtn').classList.remove('on'); $('castBtn').textContent='📺 내 화면 송출';
+}
+$('castBtn').onclick = async () => {
+  if(castStream){ stopCast(); toast('화면 송출을 멈췄어요'); return; }
+  if(!canShare){ toast('이 기기에서는 화면 공유가 안 돼요'); return; }
+  try{ castStream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:15, max:20 } }, audio:false }); }
+  catch(e){ return; }
+  castStream.getVideoTracks()[0].onended = stopCast;
+  students.forEach((s,id) => castTo(id));
+  $('castBtn').classList.add('on'); $('castBtn').textContent='⏹ 송출 멈추기';
+  toast(`${students.size}명에게 내 화면을 보내고 있어요`);
+};
+
+// 접속 주소
+$('qrBtn').onclick = () => {
+  $('joinUrl').href = joinLink(); $('joinUrl').textContent = joinLink();
+  drawQR($('qrModal'), 220);
+  $('qrModalWrap').classList.remove('hidden');
+};
+$('copyJoin').onclick = async () => {
+  try{ await navigator.clipboard.writeText(joinLink()); toast('주소를 복사했어요'); }
+  catch(e){ toast('복사가 안 됐어요. 주소를 직접 골라 복사해 주세요'); }
+};
+$('newCodeBtn').onclick = () => {
+  if(order.length && !confirm('새 코드로 바꾸면 지금 들어온 학생들은 연결이 끊겨요. 바꿀까요?')) return;
+  students.forEach(s => { if(s.conn && s.conn.open) s.conn.send({ type:'kick' }); });
+  stopCast(); stopAuto();
+  setTimeout(() => {
+    [...students.keys()].forEach(removeStudent);
+    openRoom(newCode());
+  }, 300);
+};
+
+/* ========================= 시작 ========================= */
+const qCode = new URLSearchParams(location.search).get('code');
+if(qCode){
+  show('student');
+  $('codeInput').value = qCode.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+  $('nameInput').value = store('ss-name')||'';
+  $('nameInput').focus();
+}
+})();
+</script>
+</body>
+</html>
