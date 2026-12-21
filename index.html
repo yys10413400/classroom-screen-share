@@ -137,7 +137,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
     <button class="primary big" id="shareBtn" disabled>내 화면 보내기</button>
     <button class="danger big hidden" id="stopShareBtn">화면 보내기 멈추기</button>
     <video id="myPreview" class="hidden" muted autoplay playsinline></video>
-    <p class="hint" id="shareHint">버튼을 누르고 <b>‘전체 화면’</b>을 골라 공유하면 선생님이 볼 수 있어요.</p>
+    <p class="hint" id="shareHint">버튼을 누르고 <b>‘전체 화면’</b>을 골라 공유하면 선생님이 볼 수 있어요.<br>다른 사이트는 <b>새 탭</b>에서 열어요. 이 탭을 닫으면 화면 보내기가 끊겨요.</p>
     <button class="back" id="leaveBtn">← 나가기</button>
   </div>
 </section>
@@ -194,6 +194,12 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
   <div class="row"><button id="copyJoin">주소 복사</button><button class="primary" data-close>닫기</button></div>
 </div></div>
 
+<div class="modal hidden" id="wrongShareModal"><div class="card" style="text-align:center">
+  <h2>‘전체 화면’을 골라 주세요</h2>
+  <p>탭이나 창 하나만 고르면 다른 사이트로 갔을 때 선생님이 볼 수 없어요.<br>공유 창 위쪽에서 <b>‘전체 화면’</b>을 누르고, 아래 화면 그림을 고른 뒤 공유해요.</p>
+  <div class="row" style="justify-content:center"><button data-close>닫기</button><button class="primary" id="retryShare">다시 고르기</button></div>
+</div></div>
+
 <div class="modal hidden" id="gotLinkModal"><div class="card" style="text-align:center">
   <h2>📩 선생님이 링크를 보냈어요</h2>
   <a class="linkbig" id="gotLink" target="_blank" rel="noopener"></a>
@@ -216,7 +222,7 @@ function newCode(){ let c=''; for(let i=0;i<6;i++) c+=CODE_CHARS[Math.floor(Math
 function baseUrl(){ return location.href.split('?')[0].split('#')[0]; }
 function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
 const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
-const SHARE_OPTS = { video:{ frameRate:{ ideal:8, max:12 }, width:{ max:1600 }, height:{ max:1000 } }, audio:false };
+const SHARE_OPTS = { monitorTypeSurfaces:'include', video:{ displaySurface:'monitor', frameRate:{ ideal:8, max:12 }, width:{ max:1600 }, height:{ max:1000 } }, audio:false };
 
 document.querySelectorAll('.modal').forEach(m => {
   m.addEventListener('click', e => { if(e.target===m || e.target.hasAttribute('data-close')) m.classList.add('hidden'); });
@@ -309,10 +315,19 @@ function callTeacher(){
   sCall = sPeer.call(PREFIX+sCode, sStream, { metadata:{ name:sName } });
 }
 $('shareBtn').onclick = async () => {
+  let picked;
   try{
-    sStream = await navigator.mediaDevices.getDisplayMedia(SHARE_OPTS);
+    picked = await navigator.mediaDevices.getDisplayMedia(SHARE_OPTS);
   }catch(e){ toast('화면 공유를 취소했어요'); return; }
-  const track = sStream.getVideoTracks()[0];
+  const track = picked.getVideoTracks()[0];
+  // 탭이나 창 하나만 고르면 다른 사이트로 갔을 때 안 보이므로 전체 화면만 받아요
+  const surface = track.getSettings().displaySurface;
+  if(surface && surface!=='monitor'){
+    picked.getTracks().forEach(t=>t.stop());
+    $('wrongShareModal').classList.remove('hidden');
+    return;
+  }
+  sStream = picked;
   try{ track.contentHint = 'detail'; }catch(e){}
   track.onended = stopShare;
   $('myPreview').srcObject = sStream; $('myPreview').classList.remove('hidden');
@@ -329,6 +344,9 @@ function stopShare(){
   if(sConn && sConn.open) setStatus('ok','연결됐어요! 화면을 보내 주세요.');
 }
 $('stopShareBtn').onclick = stopShare;
+$('retryShare').onclick = () => { $('wrongShareModal').classList.add('hidden'); $('shareBtn').click(); };
+// 화면을 보내는 중에 이 탭에서 다른 사이트로 가거나 닫으려 하면 한 번 물어봐요
+window.addEventListener('beforeunload', e => { if(sStream){ e.preventDefault(); e.returnValue=''; } });
 function leaveRoom(){
   sLeaving = true; clearTimeout(sRetry);
   stopShare(); hideTeacher();
@@ -511,7 +529,7 @@ function stopCast(){
 $('castBtn').onclick = async () => {
   if(castStream){ stopCast(); toast('화면 송출을 멈췄어요'); return; }
   if(!canShare){ toast('이 기기에서는 화면 공유가 안 돼요'); return; }
-  try{ castStream = await navigator.mediaDevices.getDisplayMedia({ video:{ frameRate:{ ideal:15, max:20 } }, audio:false }); }
+  try{ castStream = await navigator.mediaDevices.getDisplayMedia({ monitorTypeSurfaces:'include', video:{ displaySurface:'monitor', frameRate:{ ideal:15, max:20 } }, audio:false }); }
   catch(e){ return; }
   castStream.getVideoTracks()[0].onended = stopCast;
   students.forEach((s,id) => castTo(id));
